@@ -2,7 +2,7 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
-## 1.1.0b1 - 2026-11-29
+## 1.1.0 - 2026-11-29
 
 Requires easee-ble 1.0.0.
 
