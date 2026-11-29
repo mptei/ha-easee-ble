@@ -1,10 +1,11 @@
-"""Tests for the RFID key actions."""
+"""Tests for the actions."""
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
 import pytest
+import voluptuous as vol
 from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -128,3 +129,56 @@ async def test_a_device_from_another_integration_is_refused(
             blocking=True,
             return_response=True,
         )
+
+
+async def test_set_dynamic_circuit_current_per_phase(
+    hass: HomeAssistant, charger_device: str, mock_charger: MagicMock
+) -> None:
+    """Each phase gets its own limit, all in one command."""
+    await hass.services.async_call(
+        DOMAIN,
+        "set_dynamic_circuit_current",
+        {
+            ATTR_DEVICE_ID: charger_device,
+            "current_p1": "16",
+            "current_p2": 0,
+            "current_p3": 0,
+        },
+        blocking=True,
+    )
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.set_dynamic_circuit_current.assert_called_once_with(16, 0, 0)
+
+
+async def test_set_dynamic_circuit_current_rejects_out_of_range(
+    hass: HomeAssistant, charger_device: str
+) -> None:
+    """Above 40 A is refused before anything reaches the charger."""
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_dynamic_circuit_current",
+            {
+                ATTR_DEVICE_ID: charger_device,
+                "current_p1": 41,
+                "current_p2": 0,
+                "current_p3": 0,
+            },
+            blocking=True,
+        )
+
+
+async def test_set_dynamic_circuit_current_one_value_sets_every_phase(
+    hass: HomeAssistant, charger_device: str, mock_charger: MagicMock
+) -> None:
+    """Phases 2 and 3 follow phase 1 when left out, as in the cloud integration."""
+    await hass.services.async_call(
+        DOMAIN,
+        "set_dynamic_circuit_current",
+        {ATTR_DEVICE_ID: charger_device, "current_p1": 10},
+        blocking=True,
+    )
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.set_dynamic_circuit_current.assert_called_once_with(10, 10, 10)

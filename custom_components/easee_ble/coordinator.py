@@ -298,11 +298,13 @@ class EaseeBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Set how the charger's Bluetooth radio behaves."""
         await self._apply(lambda s: s.set_bt_enable_mode(mode))
 
-    async def async_set_dynamic_circuit_current(self, amperes: int) -> None:
-        """Set the circuit's dynamic limit on every phase."""
-        await self._apply(
-            lambda s: s.set_dynamic_circuit_current(amperes, amperes, amperes)
-        )
+    async def async_set_dynamic_circuit_current(
+        self, p1: int, p2: int | None = None, p3: int | None = None
+    ) -> None:
+        """Set the circuit's dynamic limit; one value sets every phase."""
+        p2 = p1 if p2 is None else p2
+        p3 = p1 if p3 is None else p3
+        await self._apply(lambda s: s.set_dynamic_circuit_current(p1, p2, p3))
 
     async def async_set_fallback_circuit_current(self, amperes: int) -> None:
         """Set the circuit limit the charger falls back to without a network."""

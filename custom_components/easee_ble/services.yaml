@@ -36,3 +36,41 @@ remove_rfid_key:
       example: 04a1b2c3d4e5f6
       selector:
         text:
+
+set_dynamic_circuit_current:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: easee_ble
+    current_p1:
+      required: true
+      example: 16
+      selector:
+        number:
+          min: 0
+          max: 40
+          step: 1
+          unit_of_measurement: A
+          mode: box
+    current_p2:
+      required: false
+      example: 0
+      selector:
+        number:
+          min: 0
+          max: 40
+          step: 1
+          unit_of_measurement: A
+          mode: box
+    current_p3:
+      required: false
+      example: 0
+      selector:
+        number:
+          min: 0
+          max: 40
+          step: 1
+          unit_of_measurement: A
+          mode: box
