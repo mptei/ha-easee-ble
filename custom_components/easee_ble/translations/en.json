@@ -229,6 +229,15 @@
       "equalizer_limit_l3": {
         "name": "Equalizer limit L3"
       },
+      "dynamic_circuit_current_l1": {
+        "name": "Dynamic circuit current L1"
+      },
+      "dynamic_circuit_current_l2": {
+        "name": "Dynamic circuit current L2"
+      },
+      "dynamic_circuit_current_l3": {
+        "name": "Dynamic circuit current L3"
+      },
       "wifi_ssid": {
         "name": "WiFi network"
       },
@@ -368,6 +377,28 @@
         "token": {
           "name": "Token",
           "description": "The tag's UID, in hex - the token the key is enrolled under."
+        }
+      }
+    },
+    "set_dynamic_circuit_current": {
+      "name": "Set dynamic circuit current",
+      "description": "Sets a temporary circuit limit for each phase separately, in one command.",
+      "fields": {
+        "device_id": {
+          "name": "Charger",
+          "description": "The charger to act on."
+        },
+        "current_p1": {
+          "name": "Current phase 1",
+          "description": "The limit on phase 1, in amps."
+        },
+        "current_p2": {
+          "name": "Current phase 2",
+          "description": "The limit on phase 2, in amps. If left out, phase 1's value is used."
+        },
+        "current_p3": {
+          "name": "Current phase 3",
+          "description": "The limit on phase 3, in amps. If left out, phase 1's value is used."
         }
       }
     }

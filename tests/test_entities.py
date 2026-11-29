@@ -295,3 +295,20 @@ async def test_every_entity_has_a_translated_name(
         if key not in used.get(platform, set())
     }
     assert not orphans, f"strings.json describes entities that do not exist: {orphans}"
+
+
+async def test_dynamic_circuit_current_per_phase_reads_a_missing_phase_as_zero(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """The charger omits a zero, so 16/0/0 arrives as phase 1 alone."""
+    registry = er.async_get(hass)
+    for phase in (1, 2, 3):
+        registry.async_update_entity(
+            f"sensor.eh123456_dynamic_circuit_current_l{phase}", disabled_by=None
+        )
+    await hass.config_entries.async_reload(loaded.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.eh123456_dynamic_circuit_current_l1").state == "20"
+    assert hass.states.get("sensor.eh123456_dynamic_circuit_current_l2").state == "0"
+    assert hass.states.get("sensor.eh123456_dynamic_circuit_current_l3").state == "0"

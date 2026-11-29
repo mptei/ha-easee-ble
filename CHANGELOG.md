@@ -2,6 +2,13 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- An action to set the dynamic circuit current for each phase separately.
+- Dynamic circuit current L1/L2/L3 readings, disabled by default.
+
 ## 1.0.0 - 2026-09-12
 
 Requires easee-ble 1.0.0.

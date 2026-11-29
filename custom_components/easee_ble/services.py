@@ -1,9 +1,12 @@
-"""Actions for the RFID keys enrolled on the charger itself.
+"""Actions: the RFID keys enrolled on the charger, and a per-phase circuit limit.
 
 Keys are a list, not a state: there is no field that reports them, so they are
 actions rather than entities. Note these are the charger's *local* keys, the
 ones that work with no network. A tag paired through the Easee app belongs to
 the account in the cloud and never appears here.
+
+The per-phase circuit limit is an action because three values set at once do
+not fit a single number entity.
 """
 
 from __future__ import annotations
@@ -27,10 +30,14 @@ from .coordinator import EaseeBleCoordinator
 SERVICE_LIST_RFID_KEYS = "list_rfid_keys"
 SERVICE_ADD_RFID_KEY = "add_rfid_key"
 SERVICE_REMOVE_RFID_KEY = "remove_rfid_key"
+SERVICE_SET_DYNAMIC_CIRCUIT_CURRENT = "set_dynamic_circuit_current"
 
 ATTR_NAME = "name"
 ATTR_TOKEN = "token"
 ATTR_KEYS = "keys"
+ATTR_CURRENT_P1 = "current_p1"
+ATTR_CURRENT_P2 = "current_p2"
+ATTR_CURRENT_P3 = "current_p3"
 
 _DEVICE_SCHEMA = vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string})
 
@@ -42,6 +49,16 @@ _ADD_SCHEMA = _DEVICE_SCHEMA.extend(
 )
 
 _REMOVE_SCHEMA = _DEVICE_SCHEMA.extend({vol.Required(ATTR_TOKEN): cv.string})
+
+_AMPERES = vol.All(vol.Coerce(int), vol.Range(min=0, max=40))
+
+_CIRCUIT_SCHEMA = _DEVICE_SCHEMA.extend(
+    {
+        vol.Required(ATTR_CURRENT_P1): _AMPERES,
+        vol.Optional(ATTR_CURRENT_P2): _AMPERES,
+        vol.Optional(ATTR_CURRENT_P3): _AMPERES,
+    }
+)
 
 
 def _coordinator(hass: HomeAssistant, call: ServiceCall) -> EaseeBleCoordinator:
@@ -83,6 +100,15 @@ async def _remove_rfid_key(call: ServiceCall) -> None:
     await _coordinator(call.hass, call).async_remove_rfid_key(call.data[ATTR_TOKEN])
 
 
+async def _set_dynamic_circuit_current(call: ServiceCall) -> None:
+    """Set the circuit's dynamic limit, phase by phase."""
+    await _coordinator(call.hass, call).async_set_dynamic_circuit_current(
+        call.data[ATTR_CURRENT_P1],
+        call.data.get(ATTR_CURRENT_P2),
+        call.data.get(ATTR_CURRENT_P3),
+    )
+
+
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's actions. Once, not once per charger."""
     hass.services.async_register(
@@ -97,4 +123,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REMOVE_RFID_KEY, _remove_rfid_key, schema=_REMOVE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_DYNAMIC_CIRCUIT_CURRENT,
+        _set_dynamic_circuit_current,
+        schema=_CIRCUIT_SCHEMA,
     )

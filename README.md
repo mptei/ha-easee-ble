@@ -65,6 +65,7 @@
 | Start and stop charging | ✅ | ✅ | ✅ |
 | Current limits | ✅ | ✅ | ✅ |
 | Phase switching | ✅ | ✅ | ❌ |
+| Per-phase current limits | ✅ | ✅ | ❌ |
 | Power and energy | ✅ | ⚠️² | ✅ |
 | Update rate | 5 s and up | Live push | 30 s and up |
 | RFID key enrollment | ✅ | ❌ | ❌ |
@@ -216,6 +217,7 @@ page:
 - Voltages, line-to-line and line-to-neutral
 - Current N
 - Equalizer limits L1/L2/L3
+- Dynamic circuit current L1/L2/L3
 - Fallback circuit current
 - Energy last hour, lifetime hours
 - LED mode, OCPP
@@ -238,6 +240,8 @@ So when Status says *Awaiting start*, look at **Charging blocked by**:
 | *Max circuit limit too low*, *Limited by circuit max limit* | Capped by the circuit |
 
 ## Actions
+
+### RFID keys
 
 The charger keeps its own list of RFID keys - the ones that work with no
 network at all. It isn't exposed as an entity, so you manage it with three
@@ -274,6 +278,20 @@ data:
 > [!NOTE]
 > This only shows/modifies local keys, not account keys. And turn
 > **Require authorisation** on, or the charger never asks for a key at all.
+
+### Per-phase circuit limit
+
+The **Dynamic circuit current** slider sets every phase to the same value. To
+set each phase separately, in one command, use this action.
+
+```yaml
+action: easee_ble.set_dynamic_circuit_current
+data:
+  device_id: "{{ device_id('sensor.eh123456_status') }}"
+  current_p1: 16
+  current_p2: 0
+  current_p3: 0
+```
 
 ## Options
 

@@ -43,6 +43,8 @@ class EaseeSensorEntityDescription(SensorEntityDescription):
     """Describes an Easee sensor entity."""
 
     field: str
+    # Fields sent alongside this one; if any is present, this one's absence means 0.
+    zero_if_any_sent: tuple[str, ...] = ()
 
 
 def _current(
@@ -69,6 +71,29 @@ def _voltage(field: str, key: str) -> EaseeSensorEntityDescription:
         device_class=SensorDeviceClass.VOLTAGE,
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+    )
+
+
+_DYNAMIC_CIRCUIT_FIELDS = (
+    "dynamicCircuitCurrentP1",
+    "dynamicCircuitCurrentP2",
+    "dynamicCircuitCurrentP3",
+)
+
+
+def _dynamic_circuit_limit(phase: int) -> EaseeSensorEntityDescription:
+    """The circuit's dynamic limit on one phase, as set by the action or slider."""
+    field = _DYNAMIC_CIRCUIT_FIELDS[phase - 1]
+    return EaseeSensorEntityDescription(
+        key=f"dynamic_circuit_current_l{phase}",
+        field=field,
+        translation_key=f"dynamic_circuit_current_l{phase}",
+        zero_if_any_sent=tuple(f for f in _DYNAMIC_CIRCUIT_FIELDS if f != field),
+        device_class=SensorDeviceClass.CURRENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     )
 
@@ -155,6 +180,9 @@ SENSORS: tuple[EaseeSensorEntityDescription, ...] = (
     _equalizer_limit("equalizerLimitL1", "equalizer_limit_l1"),
     _equalizer_limit("equalizerLimitL2", "equalizer_limit_l2"),
     _equalizer_limit("equalizerLimitL3", "equalizer_limit_l3"),
+    _dynamic_circuit_limit(1),
+    _dynamic_circuit_limit(2),
+    _dynamic_circuit_limit(3),
     # The network the charger is configured to join, not necessarily the one it joined.
     EaseeSensorEntityDescription(
         key="wifi_ssid",
@@ -251,7 +279,14 @@ class EaseeReading(EaseeBleReadingEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         """The field's value, or None if the charger did not send it."""
-        return (self.coordinator.data or {}).get(self.entity_description.field)
+        data = self.coordinator.data or {}
+        value = data.get(self.entity_description.field)
+        # The charger omits a zero, so a missing phase beside a present one is 0.
+        if value is None and any(
+            data.get(f) is not None for f in self.entity_description.zero_if_any_sent
+        ):
+            return 0
+        return value
 
 
 class EaseeStatus(EaseeBleReadingEntity, SensorEntity):
