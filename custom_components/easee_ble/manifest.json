@@ -11,10 +11,16 @@
       "connectable": true
     }
   ],
+  "categories": [
+    "energy.ev_charging"
+  ],
   "codeowners": [
     "@parrel"
   ],
   "config_flow": true,
+  "connectivity": [
+    "bluetooth"
+  ],
   "dependencies": [
     "bluetooth_adapters"
   ],

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS: custom"></a>
+  <a href="https://www.home-assistant.io/integrations/marketplace/"><img src="https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg" alt="Marketplace: custom"></a>
   <a href="https://github.com/parrel/ha-easee-ble/releases"><img src="https://img.shields.io/github/v/release/parrel/ha-easee-ble" alt="Latest release"></a>
   <a href="https://github.com/parrel/ha-easee-ble/actions/workflows/validate.yml"><img src="https://github.com/parrel/ha-easee-ble/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
   <a href="https://github.com/parrel/ha-easee-ble/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
@@ -88,7 +88,7 @@ connection.
 Three steps:
 
 1. **[Set up a Bluetooth proxy](#1-set-up-a-bluetooth-proxy)** within range of the charger.
-2. **[Install the integration](#2-install-the-integration)** through HACS.
+2. **[Install the integration](#2-install-the-integration)** through the Marketplace.
 3. **[Add your charger](#3-add-your-charger)** and enter its PIN.
 
 ### 1. Set up a Bluetooth proxy
@@ -122,24 +122,32 @@ bluetooth_proxy:
   active: true   # lets Home Assistant connect through the proxy
 ```
 
+<!-- ha-marketplace:exclude-start -->
 ### 2. Install the integration
 
-#### Using HACS (recommended)
+#### Using the Marketplace (recommended)
 
-[![Open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=parrel&repository=ha-easee-ble&category=integration)
+[![Open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=parrel&repository=ha-easee-ble&category=integration)
 
-The button opens this repository in your own HACS - click **Download**, then
-restart Home Assistant. Or add the repository by hand:
+The button opens this repository in your Home Assistant's Marketplace - click
+**Install**. Or add the repository by hand:
 
-1. In HACS, open the ⋮ menu → **Custom repositories**.
-2. Add `https://github.com/parrel/ha-easee-ble` with category **Integration**.
-3. Search for **Easee EV Charger (Bluetooth)** and install it.
-4. Restart Home Assistant.
+1. Go to **Settings → Marketplace** and click **Add from link**.
+2. Enter `parrel/ha-easee-ble` and click **Add**.
+3. Open **Easee EV Charger (Bluetooth)** and click **Install**.
+4. Restart Home Assistant if the Marketplace asks you to.
+
+On Home Assistant older than 2026.11, use [HACS](https://hacs.xyz) instead:
+open the ⋮ menu → **Custom repositories**, add
+`https://github.com/parrel/ha-easee-ble` with category **Integration**, then
+download it and restart Home Assistant.
 
 #### Manually
 
 Copy `custom_components/easee_ble/` into your `config/custom_components/` and
 restart Home Assistant. The `easee-ble` library is installed for you.
+
+<!-- ha-marketplace:exclude-end -->
 
 ### 3. Add your charger
 
