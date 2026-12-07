@@ -2,6 +2,13 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
+## Unreleased
+
+### Changed
+
+- Easee's new app icon.
+- Listed under **Energy → EV charging** with **Bluetooth** connectivity in the Home Assistant Marketplace.
+
 ## 1.1.0 - 2026-11-29
 
 Requires easee-ble 1.0.0.
