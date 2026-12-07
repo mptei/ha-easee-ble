@@ -122,8 +122,9 @@ bluetooth_proxy:
   active: true   # lets Home Assistant connect through the proxy
 ```
 
-<!-- ha-marketplace:exclude-start -->
 ### 2. Install the integration
+
+<!-- ha-marketplace:exclude-start -->
 
 #### Using the Marketplace (recommended)
 
