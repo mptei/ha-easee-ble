@@ -2,6 +2,14 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
+## 1.1.2 - 2026-12-07
+
+Requires easee-ble 1.0.0.
+
+### Changed
+
+- The Marketplace page now shows the install step's heading, so the steps run 1 to 3.
+
 ## 1.1.1 - 2026-12-07
 
 Requires easee-ble 1.0.0.
