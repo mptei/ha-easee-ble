@@ -48,14 +48,13 @@
 
 ## Supported devices
 
-| Charger | Status |
-|---|---|
-| Easee Charge Max | ✅ Tested - developed against this one |
-| Other Easee wall chargers | 🟡 Expected to work - they speak the same protocol |
+This integration should work with all Easee chargers. It was developed
+against the Easee Charge Max, and users have confirmed that the Easee Home,
+Easee Charge and Easee Charge Lite work as well.
 
 > [!TIP]
-> Got it running on a model not listed here?
-> [Open an issue](https://github.com/parrel/ha-easee-ble/issues) so it can be added.
+> Does your charger not work with this integration?
+> [Open an issue](https://github.com/parrel/ha-easee-ble/issues) with your model and what goes wrong.
 
 ## Compared to the alternatives
 
