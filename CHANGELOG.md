@@ -2,6 +2,12 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Smart charging** switch. The charger has no field for the setting, so the switch reads it from the LED mode while a car is connected and otherwise keeps the last value it knew.
+
 ## 1.1.2 - 2026-12-07
 
 Requires easee-ble 1.0.0.

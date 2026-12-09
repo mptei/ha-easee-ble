@@ -7,17 +7,24 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from easee_ble import EaseeCommandRefused, LedMode
 from homeassistant.components.light import ATTR_BRIGHTNESS
-from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant
+from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
+from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.icon import async_get_icons
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+)
 
 from custom_components import easee_ble
-from custom_components.easee_ble.const import DOMAIN
+from custom_components.easee_ble.const import COMMAND_ARGUMENT, DOMAIN, Command
 
 from .conftest import POLL_DATA
+
+SMART_CHARGING = "switch.eh123456_smart_charging"
 
 
 @pytest.fixture
@@ -295,6 +302,197 @@ async def test_every_entity_has_a_translated_name(
         if key not in used.get(platform, set())
     }
     assert not orphans, f"strings.json describes entities that do not exist: {orphans}"
+
+
+def test_smart_charging_led_modes_match_the_modes_observed_on_a_charger() -> None:
+    """21/22 are smart mode, 23/24 are normal mode: the values firmware 344 sent."""
+    assert LedMode.SMART_MODE_NOT_CHARGING == 21
+    assert LedMode.SMART_MODE_CHARGING == 22
+    assert LedMode.NORMAL_MODE_NOT_CHARGING == 23
+    assert LedMode.NORMAL_MODE_CHARGING == 24
+    assert Command.SMART_CHARGING == 11
+    assert COMMAND_ARGUMENT == 1
+
+
+@pytest.mark.parametrize(
+    ("led_mode", "expected"),
+    [
+        (LedMode.SMART_MODE_NOT_CHARGING, "on"),
+        (LedMode.SMART_MODE_CHARGING, "on"),
+        (LedMode.NORMAL_MODE_NOT_CHARGING, "off"),
+        (LedMode.NORMAL_MODE_CHARGING, "off"),
+        (LedMode.IDLE_MASTER, "unknown"),
+        (LedMode.OFF, "unknown"),
+        (LedMode.AWAITING_AUTHORIZATION, "unknown"),
+        (None, "unknown"),
+    ],
+)
+async def test_smart_charging_follows_a_definitive_led_mode(
+    hass: HomeAssistant,
+    loaded: MockConfigEntry,
+    mock_charger: MagicMock,
+    led_mode: LedMode | None,
+    expected: str,
+) -> None:
+    """Only the four car-connected modes encode the setting; the rest are unknown."""
+    if led_mode is None:
+        mock_charger.poll.return_value = {
+            k: v for k, v in POLL_DATA.items() if k != "ledMode"
+        }
+        await loaded.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    else:
+        await _set_reading(hass, loaded, mock_charger, ledMode=int(led_mode))
+    state = hass.states.get(SMART_CHARGING)
+    assert state.state == expected
+    assert (
+        er.async_get(hass).async_get(SMART_CHARGING).entity_category
+        == EntityCategory.CONFIG
+    )
+
+
+async def test_smart_charging_keeps_the_last_definite_value(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """Idle, off, and a missing field do not wipe a value the LED mode already gave."""
+    assert hass.states.get(SMART_CHARGING).state == "unknown"
+
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.SMART_MODE_CHARGING)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.IDLE_MASTER)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    await _set_reading(
+        hass, loaded, mock_charger, ledMode=LedMode.NORMAL_MODE_NOT_CHARGING
+    )
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.OFF)
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+    mock_charger.poll.return_value = {
+        k: v for k, v in POLL_DATA.items() if k != "ledMode"
+    }
+    await loaded.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+
+async def _setup_with_restore(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    restored: str | None,
+) -> None:
+    """Set the entry up, optionally with a restored smart-charging state."""
+    if restored is not None:
+        mock_restore_cache(hass, [State(SMART_CHARGING, restored)])
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("restored", "led_mode", "expected"),
+    [
+        ("on", LedMode.IDLE_MASTER, "on"),
+        ("off", LedMode.IDLE_MASTER, "off"),
+        ("unknown", LedMode.IDLE_MASTER, "unknown"),
+        ("unavailable", LedMode.OFF, "unknown"),
+        ("off", LedMode.SMART_MODE_NOT_CHARGING, "on"),
+        ("on", LedMode.NORMAL_MODE_CHARGING, "off"),
+    ],
+)
+async def test_smart_charging_restores_unless_led_mode_is_definitive(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_charger: MagicMock,
+    restored: str,
+    led_mode: LedMode,
+    expected: str,
+) -> None:
+    """A restart keeps the last value, and a live car-connected mode replaces it."""
+    mock_charger.poll.return_value = {**POLL_DATA, "ledMode": int(led_mode)}
+    await _setup_with_restore(hass, mock_entry, restored)
+    assert hass.states.get(SMART_CHARGING).state == expected
+
+
+async def test_smart_charging_turn_on_and_off_send_command_11(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """An accepted command is 11 with argument 1, then the switch shows that value."""
+    polls_before = mock_charger.poll.await_count
+
+    await hass.services.async_call(
+        "switch", "turn_on", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+    )
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.command.assert_called_once_with(
+        Command.SMART_CHARGING, [(COMMAND_ARGUMENT, True)]
+    )
+    assert hass.states.get(SMART_CHARGING).state == "on"
+    assert mock_charger.poll.await_count > polls_before
+
+    await hass.services.async_call(
+        "switch", "turn_off", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+    )
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.command.assert_called_once_with(
+        Command.SMART_CHARGING, [(COMMAND_ARGUMENT, False)]
+    )
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+
+async def test_smart_charging_a_later_led_mode_replaces_the_command(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """The command is shown at once; the next definitive LED mode wins after that."""
+    await hass.services.async_call(
+        "switch", "turn_on", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+    )
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    await _set_reading(
+        hass, loaded, mock_charger, ledMode=LedMode.NORMAL_MODE_NOT_CHARGING
+    )
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+
+async def test_smart_charging_refusal_leaves_the_state_and_the_link(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """A refusal raises HomeAssistantError and changes nothing."""
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.SMART_MODE_CHARGING)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    mock_charger.perform.side_effect = EaseeCommandRefused("refused")
+    with pytest.raises(HomeAssistantError, match="refused"):
+        await hass.services.async_call(
+            "switch", "turn_off", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+        )
+
+    assert hass.states.get(SMART_CHARGING).state == "on"
+    mock_charger.disconnect.assert_not_awaited()
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.command.assert_called_once_with(
+        Command.SMART_CHARGING, [(COMMAND_ARGUMENT, False)]
+    )
+
+
+async def test_smart_charging_name_and_icon(
+    hass: HomeAssistant, loaded: MockConfigEntry
+) -> None:
+    """The switch is translated and uses the solar icon."""
+    assert (
+        hass.states.get(SMART_CHARGING).attributes["friendly_name"]
+        == "EH123456 Smart charging"
+    )
+    icons = await async_get_icons(hass, "entity", [DOMAIN])
+    assert icons[DOMAIN]["switch"]["smart_charging"]["default"] == "mdi:solar-power"
 
 
 async def test_dynamic_circuit_current_per_phase_reads_a_missing_phase_as_zero(

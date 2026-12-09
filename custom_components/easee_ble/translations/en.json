@@ -122,6 +122,9 @@
       },
       "authorization_required": {
         "name": "Require authorisation"
+      },
+      "smart_charging": {
+        "name": "Smart charging"
       }
     },
     "sensor": {

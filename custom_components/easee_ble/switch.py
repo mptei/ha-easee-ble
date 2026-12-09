@@ -6,14 +6,25 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from easee_ble import LedMode
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import EaseeBleConfigEntry
 from .coordinator import EaseeBleCoordinator
 from .entity import EaseeBleEntity
+
+# While a car is connected these LED modes are the smart-charging setting.
+# Anything else (idle with no car, off, startup, an error) says nothing about it.
+_SMART_CHARGING_ON = frozenset(
+    {LedMode.SMART_MODE_NOT_CHARGING, LedMode.SMART_MODE_CHARGING}
+)
+_SMART_CHARGING_OFF = frozenset(
+    {LedMode.NORMAL_MODE_NOT_CHARGING, LedMode.NORMAL_MODE_CHARGING}
+)
 
 PARALLEL_UPDATES = 0
 
@@ -59,6 +70,23 @@ SWITCHES: tuple[EaseeSwitchEntityDescription, ...] = (
 )
 
 
+def _smart_charging_from_led_mode(value: Any) -> bool | None:
+    """On, off, or None when this LED mode does not encode the setting.
+
+    LedMode.OFF is 0, and the library reports that when the charger omits the
+    field. Idle with no car is 18. Neither one is the setting.
+    """
+    try:
+        mode = LedMode(int(value))
+    except (TypeError, ValueError):
+        return None
+    if mode in _SMART_CHARGING_ON:
+        return True
+    if mode in _SMART_CHARGING_OFF:
+        return False
+    return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: EaseeBleConfigEntry,
@@ -67,6 +95,7 @@ async def async_setup_entry(
     """Set up the switches."""
     coordinator = entry.runtime_data
     async_add_entities(EaseeSwitch(coordinator, desc) for desc in SWITCHES)
+    async_add_entities([EaseeSmartChargingSwitch(coordinator)])
 
 
 class EaseeSwitch(EaseeBleEntity, SwitchEntity):
@@ -97,3 +126,62 @@ class EaseeSwitch(EaseeBleEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Switch the setting off."""
         await self.entity_description.setter(self.coordinator, False)
+
+
+class EaseeSmartChargingSwitch(EaseeBleEntity, SwitchEntity, RestoreEntity):
+    """Smart charging: the blue LED, for when charging is run from outside.
+
+    The charger has no field for the setting. While a car is connected,
+    ledMode shows it (smart modes on, normal modes off). Any other mode says
+    nothing, so the last value that did is kept, including across a restart.
+    An accepted command is shown immediately, and the next definitive LED mode
+    replaces it.
+    """
+
+    _attr_translation_key = "smart_charging"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: EaseeBleCoordinator) -> None:
+        """Initialise the switch."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.address}_smart_charging"
+
+    def _remember_led_mode(self) -> None:
+        """Store the setting when this poll's LED mode actually encodes it."""
+        derived = _smart_charging_from_led_mode(
+            (self.coordinator.data or {}).get("ledMode")
+        )
+        if derived is not None:
+            self._attr_is_on = derived
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last known value, then let a live LED mode replace it."""
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_state()) is not None and last.state in (
+            STATE_ON,
+            STATE_OFF,
+        ):
+            self._attr_is_on = last.state == STATE_ON
+        self._remember_led_mode()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Keep the remembered value when this poll shows the setting."""
+        self._remember_led_mode()
+        super()._handle_coordinator_update()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Switch smart charging on."""
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Switch smart charging off."""
+        await self._async_set(False)
+
+    async def _async_set(self, enabled: bool) -> None:
+        """Send command 11 and show that value once the charger accepts it."""
+        await self.coordinator.async_set_smart_charging(enabled)
+        # Show the value the charger accepted. With no car connected the LED
+        # never confirms it; a later poll with a definitive mode replaces this.
+        self._attr_is_on = enabled
+        self.async_write_ha_state()
