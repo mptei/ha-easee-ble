@@ -195,6 +195,7 @@ The charger shows up as a device named after its serial number, e.g.
 | **Cable locked** | Lock the cable permanently into the socket |
 | **Idle current** | Keep a trickle flowing to a parked car |
 | **Require authorisation** | No charging until a key is presented - the app's private access |
+| **Smart charging** | Blue LED mode for when charging is controlled from outside, for example waiting for solar |
 | **LED** | The status LED strip, dimmable; 0% is off |
 | **Bluetooth mode** | Button press only, or always on |
 | **Reboot**, **Identify** | Restart the charger; play the LED animation to find it |
@@ -207,6 +208,14 @@ The charger shows up as a device named after its serial number, e.g.
 > [!TIP]
 > Settings sync with Easee's cloud both ways. A change made here shows up in
 > the Easee app, and a change made in the app shows up here on the next poll.
+
+> [!NOTE]
+> **Smart charging** has no reading of its own. While a car is connected, the
+> charger's LED mode shows the setting (smart mode means on, normal mode means
+> off). With no car connected the LED is idle and says nothing, so the switch
+> keeps the last value it knew, including across a restart. A change made in
+> the Easee app or with the touch button shows up on the next poll once a car
+> is connected.
 
 ### Sensors
 

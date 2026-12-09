@@ -30,6 +30,7 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    COMMAND_ARGUMENT,
     COMMAND_TIMEOUT,
     CONF_SERIAL,
     DEFAULT_SCAN_INTERVAL,
@@ -38,6 +39,7 @@ from .const import (
     RECONNECT_SETTLE,
     REFRESH_COOLDOWN,
     UPDATE_TIMEOUT,
+    Command,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -319,6 +321,19 @@ class EaseeBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_set_local_authorization(self, required: bool) -> None:
         """Require a key before charging starts - the app's private access."""
         await self._apply(lambda s: s.set_local_authorization(required))
+
+    async def async_set_smart_charging(self, enabled: bool) -> None:
+        """Turn smart charging on or off.
+
+        The blue-LED mode. easee-ble 1.0.0 has no setter; command 11 with
+        argument 1 is the same JSON shape as the library's other commands.
+        A refusal comes back as HomeAssistantError, like every other command.
+        """
+        await self._apply(
+            lambda session: session.command(
+                Command.SMART_CHARGING, [(COMMAND_ARGUMENT, bool(enabled))]
+            )
+        )
 
     async def async_play_lights(self) -> None:
         """Run the LED animation, to tell one charger from another."""

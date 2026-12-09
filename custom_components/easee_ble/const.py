@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 from datetime import timedelta
 
 DOMAIN = "easee_ble"
@@ -33,3 +34,17 @@ COMMAND_TIMEOUT = 45.0
 
 # Collapse a burst of commands into one read-back.
 REFRESH_COOLDOWN = 1.0
+
+
+class Command(enum.IntEnum):
+    """COMMAND-channel ids that easee-ble 1.0.0 leaves unnamed.
+
+    ``Session.command`` takes the integer, so the library pin stays put.
+    """
+
+    # Smart charging. Argument 1 is the on/off flag. Verified on firmware 344.
+    SMART_CHARGING = 11
+
+
+# Single-valued commands use argument id 1, the same slot the library's setters use.
+COMMAND_ARGUMENT = 1
