@@ -383,7 +383,7 @@ scripts/develop    # run Home Assistant against ./config with this linked in
 pytest             # run the test suite
 ```
 
-`easee-ble` comes from PyPI at the pin in `manifest.json`, so the devcontainer
+`easee-ble` comes from the requirement in `manifest.json`, so the devcontainer
 runs what Home Assistant installs. To work on the library at the same time,
 `pip install -e /workspaces/easee-ble[dev]` over it - `scripts/develop` tells
 Home Assistant to leave that package alone, so the checkout survives a restart

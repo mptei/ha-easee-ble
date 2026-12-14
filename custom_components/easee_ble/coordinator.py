@@ -11,7 +11,6 @@ from typing import Any
 from bleak.exc import BleakError
 from easee_ble import (
     BtEnableMode,
-    Command,
     EaseeCharger,
     EaseeCommandRefused,
     EaseeConnectionError,
@@ -42,11 +41,6 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# TODO: move to easee-ble's Command enum once the library names SMART_CHARGING.
-# Argument 1 is the boolean. Firmware 344 accepts it; reply code 1 is acceptance.
-_COMMAND_SMART_CHARGING = getattr(Command, "SMART_CHARGING", 11)
-_SMART_CHARGING_ARGUMENT = 1
 
 # Last teardown per charger. Kept outside the coordinator because Home Assistant
 # reloads the entry on the next advertisement while setup is retrying, and a
@@ -286,9 +280,7 @@ class EaseeBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Blue strip when on, the normal white strip when off. This only changes
         the LED. A refusal is a HomeAssistantError, like every other command.
         """
-        await self.async_send_command(
-            _COMMAND_SMART_CHARGING, [(_SMART_CHARGING_ARGUMENT, bool(enabled))]
-        )
+        await self._apply(lambda s: s.set_smart_charging(enabled))
 
     async def async_set_max_charger_current(self, amperes: int) -> None:
         """Set the charger's maximum current."""

@@ -179,22 +179,34 @@ class EaseeLedLight(EaseeBleEntity, LightEntity, RestoreEntity):
         super()._handle_coordinator_update()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the LED strip on, at the given or last-used brightness.
+        """Turn the strip on, or set an effect, without a needless brightness write.
 
-        An effect, when one is asked for, is sent first. A refusal leaves the
-        brightness alone.
+        The brightness is stored on the charger, so it is written only when the
+        percent would change. An effect on its own does not write it. A plain
+        turn_on while the strip is off still restores the last level.
         """
         if ATTR_EFFECT in kwargs:
             await self._async_set_effect(kwargs[ATTR_EFFECT])
+
         if ATTR_BRIGHTNESS in kwargs:
-            pct = max(1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255))
-        else:
-            pct = self._last_brightness_pct
-        await self.coordinator.async_set_led_brightness(pct)
+            percent = max(1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255))
+            await self._async_set_brightness(percent)
+            return
+
+        if ATTR_EFFECT in kwargs or self.is_on:
+            return
+
+        await self._async_set_brightness(self._last_brightness_pct)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the LED strip off."""
-        await self.coordinator.async_set_led_brightness(0)
+        await self._async_set_brightness(0)
+
+    async def _async_set_brightness(self, percent: int) -> None:
+        """Write the brightness when the charger is not already at it."""
+        if self._brightness_pct == percent:
+            return
+        await self.coordinator.async_set_led_brightness(percent)
 
     async def _async_set_effect(self, effect: str) -> None:
         """Send command 11 and show that effect once the charger accepts it."""

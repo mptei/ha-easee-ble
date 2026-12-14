@@ -25,10 +25,6 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components import easee_ble
 from custom_components.easee_ble.const import DOMAIN
-from custom_components.easee_ble.coordinator import (
-    _COMMAND_SMART_CHARGING,
-    _SMART_CHARGING_ARGUMENT,
-)
 from custom_components.easee_ble.light import (
     EFFECT_SMART_CHARGING,
     EFFECT_STANDARD,
@@ -112,14 +108,9 @@ def test_led_extra_data_ignores_a_payload_without_an_effect() -> None:
     assert EaseeLedExtraStoredData.from_dict({}) is None
 
 
-def test_smart_charging_command_id_falls_back_until_the_library_names_it() -> None:
-    """Command 11 stays local until easee-ble's Command enum names it."""
-    assert _COMMAND_SMART_CHARGING == getattr(Command, "SMART_CHARGING", 11) == 11
-    assert _SMART_CHARGING_ARGUMENT == 1
-    assert LedMode.SMART_MODE_NOT_CHARGING == 21
-    assert LedMode.SMART_MODE_CHARGING == 22
-    assert LedMode.NORMAL_MODE_NOT_CHARGING == 23
-    assert LedMode.NORMAL_MODE_CHARGING == 24
+def test_smart_charging_uses_the_library_command() -> None:
+    """The effect is the library's SetSmartCharging command."""
+    assert Command.SET_SMART_CHARGING == 11
 
 
 async def test_led_offers_standard_and_smart_charging_effects(
@@ -228,11 +219,12 @@ async def test_led_effect_restores_unless_led_mode_is_definitive(
     assert hass.states.get(LED).attributes["effect"] == expected
 
 
-async def test_led_effect_turn_on_and_off_send_command_11(
+async def test_led_effect_only_sends_smart_charging_and_not_brightness(
     hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
 ) -> None:
-    """An accepted effect is command 11 argument 1, then the light shows that effect."""
+    """An effect on its own is one command and does not rewrite the brightness."""
     polls_before = mock_charger.poll.await_count
+    performs_before = mock_charger.perform.await_count
 
     await hass.services.async_call(
         "light",
@@ -240,17 +232,14 @@ async def test_led_effect_turn_on_and_off_send_command_11(
         {ATTR_ENTITY_ID: LED, ATTR_EFFECT: EFFECT_SMART_CHARGING},
         blocking=True,
     )
-    effect_call, brightness_call = mock_charger.perform.await_args_list[-2:]
+    assert mock_charger.perform.await_count == performs_before + 1
     session = MagicMock()
-    effect_call.args[0](session)
-    session.command.assert_called_once_with(
-        _COMMAND_SMART_CHARGING, [(_SMART_CHARGING_ARGUMENT, True)]
-    )
-    session = MagicMock()
-    brightness_call.args[0](session)
-    session.set_led_brightness.assert_called_once_with(60)
+    mock_charger.perform.await_args.args[0](session)
+    session.set_smart_charging.assert_called_once_with(True)
+    session.set_led_brightness.assert_not_called()
     assert hass.states.get(LED).attributes["effect"] == EFFECT_SMART_CHARGING
     assert hass.states.get(LED).state == "on"
+    assert hass.states.get(LED).attributes[ATTR_BRIGHTNESS] == 153
     assert mock_charger.poll.await_count > polls_before
 
     await hass.services.async_call(
@@ -259,13 +248,69 @@ async def test_led_effect_turn_on_and_off_send_command_11(
         {ATTR_ENTITY_ID: LED, ATTR_EFFECT: EFFECT_STANDARD},
         blocking=True,
     )
-    effect_call = mock_charger.perform.await_args_list[-2]
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.set_smart_charging.assert_called_once_with(False)
+    session.set_led_brightness.assert_not_called()
+    assert hass.states.get(LED).attributes["effect"] == EFFECT_STANDARD
+
+
+async def test_led_effect_with_a_new_brightness_writes_both(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """Effect and a different brightness are two writes; the same brightness is not."""
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {
+            ATTR_ENTITY_ID: LED,
+            ATTR_EFFECT: EFFECT_SMART_CHARGING,
+            ATTR_BRIGHTNESS: 1,
+        },
+        blocking=True,
+    )
+    effect_call, brightness_call = mock_charger.perform.await_args_list[-2:]
     session = MagicMock()
     effect_call.args[0](session)
-    session.command.assert_called_once_with(
-        _COMMAND_SMART_CHARGING, [(_SMART_CHARGING_ARGUMENT, False)]
+    session.set_smart_charging.assert_called_once_with(True)
+    session = MagicMock()
+    brightness_call.args[0](session)
+    session.set_led_brightness.assert_called_once_with(1)
+
+    mock_charger.perform.reset_mock()
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {
+            ATTR_ENTITY_ID: LED,
+            ATTR_EFFECT: EFFECT_STANDARD,
+            ATTR_BRIGHTNESS: 153,
+        },
+        blocking=True,
     )
-    assert hass.states.get(LED).attributes["effect"] == EFFECT_STANDARD
+    assert mock_charger.perform.await_count == 1
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.set_smart_charging.assert_called_once_with(False)
+    session.set_led_brightness.assert_not_called()
+
+
+async def test_led_skips_a_brightness_write_that_changes_nothing(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """A plain turn_on while lit, or off while already off, does not write."""
+    mock_charger.perform.reset_mock()
+    await hass.services.async_call(
+        "light", "turn_on", {ATTR_ENTITY_ID: LED}, blocking=True
+    )
+    mock_charger.perform.assert_not_awaited()
+
+    await _set_reading(hass, loaded, mock_charger, ledStripBrightness=0)
+    mock_charger.perform.reset_mock()
+    await hass.services.async_call(
+        "light", "turn_off", {ATTR_ENTITY_ID: LED}, blocking=True
+    )
+    mock_charger.perform.assert_not_awaited()
 
 
 async def test_led_effect_a_later_led_mode_replaces_the_command(
@@ -323,7 +368,7 @@ async def test_led_on_off_and_brightness_do_not_change_the_effect(
     session = MagicMock()
     mock_charger.perform.await_args.args[0](session)
     session.set_led_brightness.assert_called_once_with(1)
-    session.command.assert_not_called()
+    session.set_smart_charging.assert_not_called()
 
     mock_charger.perform.reset_mock()
     await hass.services.async_call(
@@ -332,7 +377,7 @@ async def test_led_on_off_and_brightness_do_not_change_the_effect(
     session = MagicMock()
     mock_charger.perform.await_args.args[0](session)
     session.set_led_brightness.assert_called_once_with(0)
-    session.command.assert_not_called()
+    session.set_smart_charging.assert_not_called()
     assert hass.states.get(LED).attributes["effect"] == EFFECT_SMART_CHARGING
 
 
