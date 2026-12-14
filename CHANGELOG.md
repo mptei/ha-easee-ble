@@ -2,6 +2,14 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
+## 1.2.0-smartfx1
+
+Test build on top of 1.2.0.
+
+### Added
+
+- **LED** effects **Standard** (white strip) and **Smart charging** (blue strip). The effect is only the LED colour. It does not start or stop charging, and it works without the Easee cloud.
+
 ## 1.2.0 - 2026-12-12
 
 Requires easee-ble 1.0.0.

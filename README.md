@@ -195,7 +195,7 @@ The charger shows up as a device named after its serial number, e.g.
 | **Cable locked** | Lock the cable permanently into the socket |
 | **Idle current** | Keep a trickle flowing to a parked car |
 | **Require authorisation** | No charging until a key is presented - the app's private access |
-| **LED** | The status LED strip, dimmable; 0% is off |
+| **LED** | The status LED strip, dimmable; 0% is off. Effect **Smart charging** makes the strip blue; **Standard** is the normal white strip |
 | **Bluetooth mode** | Button press only, or always on |
 | **Reboot**, **Identify** | Restart the charger; play the LED animation to find it |
 
@@ -203,6 +203,13 @@ The charger shows up as a device named after its serial number, e.g.
 > A new **Phase mode** only takes effect once the charger has been switched off
 > and on again, and it won't do that by itself. Toggle **Charger enabled**, or
 > briefly set one of the current limits below the charging minimum (usually 6 A).
+
+> [!NOTE]
+> **Smart charging** on the LED is only the colour of the strip (blue instead
+> of white). It does not start or stop charging, and it works without the
+> Easee cloud. The charger does not report the colour except while a car is
+> connected, when the LED mode shows it. Otherwise the light keeps the last
+> effect it knew, including across a restart.
 
 > [!TIP]
 > Settings sync with Easee's cloud both ways. A change made here shows up in

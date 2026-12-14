@@ -76,7 +76,15 @@
     },
     "light": {
       "led": {
-        "name": "LED"
+        "name": "LED",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "Standard": "Standard",
+              "Smart charging": "Smart charging"
+            }
+          }
+        }
       }
     },
     "number": {
