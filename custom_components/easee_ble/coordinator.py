@@ -274,6 +274,14 @@ class EaseeBleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Set the status LED brightness, 0-100%."""
         await self._apply(lambda s: s.set_led_brightness(percent))
 
+    async def async_set_smart_charging(self, enabled: bool) -> None:
+        """Set the smart-charging LED effect.
+
+        Blue strip when on, the normal white strip when off. This only changes
+        the LED. A refusal is a HomeAssistantError, like every other command.
+        """
+        await self._apply(lambda s: s.set_smart_charging(enabled))
+
     async def async_set_max_charger_current(self, amperes: int) -> None:
         """Set the charger's maximum current."""
         await self._apply(lambda s: s.set_max_charger_current(amperes))

@@ -2,6 +2,18 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
+## 1.2.0-smartsw1
+
+Test build on top of 1.2.0. Requires easee-ble 1.0.1.dev1 from `mptei/easee-ble` branch `cursor/smart-charging-command`.
+
+### Added
+
+- **Smart charging** switch. Blue LED strip when on, white when off. Only the strip colour; it does not start or stop charging, and it works without the Easee cloud. While a car is connected the LED mode shows the setting; otherwise the last value is kept.
+
+### Changed
+
+- The LED brightness is written only when the new value differs from the one the charger already has.
+
 ## 1.2.0 - 2026-12-12
 
 Requires easee-ble 1.0.0.

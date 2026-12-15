@@ -195,7 +195,8 @@ The charger shows up as a device named after its serial number, e.g.
 | **Cable locked** | Lock the cable permanently into the socket |
 | **Idle current** | Keep a trickle flowing to a parked car |
 | **Require authorisation** | No charging until a key is presented - the app's private access |
-| **LED** | The status LED strip, dimmable; 0% is off |
+| **Smart charging** | Blue LED strip when on, white when off. Only the strip colour; it does not start or stop charging |
+| **LED** | The status LED strip, dimmable; 0% is off. A new brightness is sent only when it differs from the current one |
 | **Bluetooth mode** | Button press only, or always on |
 | **Reboot**, **Identify** | Restart the charger; play the LED animation to find it |
 
@@ -203,6 +204,13 @@ The charger shows up as a device named after its serial number, e.g.
 > A new **Phase mode** only takes effect once the charger has been switched off
 > and on again, and it won't do that by itself. Toggle **Charger enabled**, or
 > briefly set one of the current limits below the charging minimum (usually 6 A).
+
+> [!NOTE]
+> **Smart charging** only changes the colour of the LED strip (blue instead
+> of white). It does not start or stop charging, and it works without the
+> Easee cloud. The charger reports it while a car is connected, through the
+> LED mode. Otherwise the switch keeps the last value it knew, including
+> across a restart.
 
 > [!TIP]
 > Settings sync with Easee's cloud both ways. A change made here shows up in
@@ -376,7 +384,7 @@ scripts/develop    # run Home Assistant against ./config with this linked in
 pytest             # run the test suite
 ```
 
-`easee-ble` comes from PyPI at the pin in `manifest.json`, so the devcontainer
+`easee-ble` comes from the requirement in `manifest.json`, so the devcontainer
 runs what Home Assistant installs. To work on the library at the same time,
 `pip install -e /workspaces/easee-ble[dev]` over it - `scripts/develop` tells
 Home Assistant to leave that package alone, so the checkout survives a restart

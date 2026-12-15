@@ -7,17 +7,25 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from easee_ble import Command, EaseeCommandRefused, LedMode
 from homeassistant.components.light import ATTR_BRIGHTNESS
-from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant
+from homeassistant.const import ATTR_ENTITY_ID, EntityCategory
+from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.icon import async_get_icons
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+)
 
 from custom_components import easee_ble
 from custom_components.easee_ble.const import DOMAIN
 
 from .conftest import POLL_DATA
+
+LED = "light.eh123456_led"
+SMART_CHARGING = "switch.eh123456_smart_charging"
 
 
 @pytest.fixture
@@ -85,6 +93,180 @@ async def test_led_explicit_brightness_never_rounds_to_off(
     session = MagicMock()
     mock_charger.perform.await_args.args[0](session)
     session.set_led_brightness.assert_called_once_with(1)
+
+
+def test_smart_charging_uses_the_library_command() -> None:
+    """The switch uses the library's SetSmartCharging command."""
+    assert Command.SET_SMART_CHARGING == 11
+
+
+async def test_led_skips_a_brightness_write_that_changes_nothing(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """A turn_on while lit, the same brightness, or off while off, does not write."""
+    mock_charger.perform.reset_mock()
+    await hass.services.async_call(
+        "light",
+        "turn_on",
+        {ATTR_ENTITY_ID: LED, ATTR_BRIGHTNESS: 153},
+        blocking=True,
+    )
+    mock_charger.perform.assert_not_awaited()
+
+    await hass.services.async_call(
+        "light", "turn_on", {ATTR_ENTITY_ID: LED}, blocking=True
+    )
+    mock_charger.perform.assert_not_awaited()
+
+    await _set_reading(hass, loaded, mock_charger, ledStripBrightness=0)
+    mock_charger.perform.reset_mock()
+    await hass.services.async_call(
+        "light", "turn_off", {ATTR_ENTITY_ID: LED}, blocking=True
+    )
+    mock_charger.perform.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("led_mode", "expected"),
+    [
+        (LedMode.SMART_MODE_NOT_CHARGING, "on"),
+        (LedMode.SMART_MODE_CHARGING, "on"),
+        (LedMode.NORMAL_MODE_NOT_CHARGING, "off"),
+        (LedMode.NORMAL_MODE_CHARGING, "off"),
+        (LedMode.IDLE_MASTER, "unknown"),
+        (LedMode.OFF, "unknown"),
+        (LedMode.AWAITING_AUTHORIZATION, "unknown"),
+        (None, "unknown"),
+    ],
+)
+async def test_smart_charging_follows_a_definitive_led_mode(
+    hass: HomeAssistant,
+    loaded: MockConfigEntry,
+    mock_charger: MagicMock,
+    led_mode: LedMode | None,
+    expected: str,
+) -> None:
+    """Only the four car-connected modes encode the setting."""
+    if led_mode is None:
+        mock_charger.poll.return_value = {
+            key: value for key, value in POLL_DATA.items() if key != "ledMode"
+        }
+        await loaded.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    else:
+        await _set_reading(hass, loaded, mock_charger, ledMode=int(led_mode))
+    state = hass.states.get(SMART_CHARGING)
+    assert state.state == expected
+    assert (
+        er.async_get(hass).async_get(SMART_CHARGING).entity_category
+        == EntityCategory.CONFIG
+    )
+    assert state.attributes["friendly_name"] == "EH123456 Smart charging"
+
+
+async def test_smart_charging_keeps_the_last_definite_value(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """Idle and off do not wipe a value the LED mode already gave."""
+    assert hass.states.get(SMART_CHARGING).state == "unknown"
+
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.SMART_MODE_CHARGING)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.IDLE_MASTER)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    await _set_reading(
+        hass, loaded, mock_charger, ledMode=LedMode.NORMAL_MODE_NOT_CHARGING
+    )
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.OFF)
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+
+@pytest.mark.parametrize(
+    ("restored", "led_mode", "expected"),
+    [
+        ("on", LedMode.IDLE_MASTER, "on"),
+        ("off", LedMode.IDLE_MASTER, "off"),
+        ("unknown", LedMode.IDLE_MASTER, "unknown"),
+        ("off", LedMode.SMART_MODE_NOT_CHARGING, "on"),
+        ("on", LedMode.NORMAL_MODE_CHARGING, "off"),
+    ],
+)
+async def test_smart_charging_restores_unless_led_mode_is_definitive(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_charger: MagicMock,
+    restored: str,
+    led_mode: LedMode,
+    expected: str,
+) -> None:
+    """A restart keeps the last value, and a live car-connected mode replaces it."""
+    mock_charger.poll.return_value = {**POLL_DATA, "ledMode": int(led_mode)}
+    mock_restore_cache(hass, [State(SMART_CHARGING, restored)])
+    mock_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(SMART_CHARGING).state == expected
+
+
+async def test_smart_charging_turn_on_and_off_send_the_library_command(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """An accepted command calls set_smart_charging and the switch shows it."""
+    polls_before = mock_charger.poll.await_count
+
+    await hass.services.async_call(
+        "switch", "turn_on", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+    )
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.set_smart_charging.assert_called_once_with(True)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+    assert mock_charger.poll.await_count > polls_before
+
+    await hass.services.async_call(
+        "switch", "turn_off", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+    )
+    session = MagicMock()
+    mock_charger.perform.await_args.args[0](session)
+    session.set_smart_charging.assert_called_once_with(False)
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+
+async def test_smart_charging_a_later_led_mode_replaces_the_command(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """The accepted command is shown at once; the next definitive LED mode wins."""
+    await hass.services.async_call(
+        "switch", "turn_on", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+    )
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    await _set_reading(
+        hass, loaded, mock_charger, ledMode=LedMode.NORMAL_MODE_NOT_CHARGING
+    )
+    assert hass.states.get(SMART_CHARGING).state == "off"
+
+
+async def test_smart_charging_refusal_leaves_the_state_and_the_link(
+    hass: HomeAssistant, loaded: MockConfigEntry, mock_charger: MagicMock
+) -> None:
+    """A refusal raises HomeAssistantError and changes nothing."""
+    await _set_reading(hass, loaded, mock_charger, ledMode=LedMode.SMART_MODE_CHARGING)
+    assert hass.states.get(SMART_CHARGING).state == "on"
+
+    mock_charger.perform.side_effect = EaseeCommandRefused("refused")
+    with pytest.raises(HomeAssistantError, match="refused"):
+        await hass.services.async_call(
+            "switch", "turn_off", {ATTR_ENTITY_ID: SMART_CHARGING}, blocking=True
+        )
+
+    assert hass.states.get(SMART_CHARGING).state == "on"
+    mock_charger.disconnect.assert_not_awaited()
 
 
 async def test_cable_lock_writes_both_ways(

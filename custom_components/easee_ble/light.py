@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import EaseeBleConfigEntry
@@ -66,18 +66,33 @@ class EaseeLedLight(EaseeBleEntity, LightEntity):
         self._remember_brightness()
         await super().async_added_to_hass()
 
+    @callback
     def _handle_coordinator_update(self) -> None:
+        """Keep the last non-zero level across polls."""
         self._remember_brightness()
         super()._handle_coordinator_update()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the LED strip on, at the given or last-used brightness."""
+        """Turn the strip on without rewriting a brightness it already has.
+
+        The value is stored on the charger, so it is written only when it
+        would change. A plain turn_on while the strip is off restores the
+        last level.
+        """
         if ATTR_BRIGHTNESS in kwargs:
-            pct = max(1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255))
-        else:
-            pct = self._last_brightness_pct
-        await self.coordinator.async_set_led_brightness(pct)
+            percent = max(1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255))
+            await self._async_set_brightness(percent)
+            return
+        if self.is_on:
+            return
+        await self._async_set_brightness(self._last_brightness_pct)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the LED strip off."""
-        await self.coordinator.async_set_led_brightness(0)
+        await self._async_set_brightness(0)
+
+    async def _async_set_brightness(self, percent: int) -> None:
+        """Write the brightness when the charger is not already at it."""
+        if self._brightness_pct == percent:
+            return
+        await self.coordinator.async_set_led_brightness(percent)

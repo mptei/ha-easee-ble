@@ -40,6 +40,12 @@
         "state": {
           "off": "mdi:shield-key-outline"
         }
+      },
+      "smart_charging": {
+        "default": "mdi:solar-power",
+        "state": {
+          "off": "mdi:solar-power-variant-outline"
+        }
       }
     },
     "sensor": {
