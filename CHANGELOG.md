@@ -2,17 +2,17 @@
 
 Notable changes per release. Versions follow [SemVer](https://semver.org).
 
-## 1.2.0-smartfx2
+## 1.2.0-smartsw1
 
 Test build on top of 1.2.0. Requires easee-ble 1.0.1.dev1 from `mptei/easee-ble` branch `cursor/smart-charging-command`.
 
 ### Added
 
-- **LED** effects **Standard** (white strip) and **Smart charging** (blue strip). The effect is only the LED colour. It does not start or stop charging, and it works without the Easee cloud.
+- **Smart charging** switch. Blue LED strip when on, white when off. Only the strip colour; it does not start or stop charging, and it works without the Easee cloud. While a car is connected the LED mode shows the setting; otherwise the last value is kept.
 
 ### Changed
 
-- Choosing an LED effect does not rewrite the brightness. The brightness is written only when the new value differs from the one the charger already has.
+- The LED brightness is written only when the new value differs from the one the charger already has.
 
 ## 1.2.0 - 2026-12-12
 

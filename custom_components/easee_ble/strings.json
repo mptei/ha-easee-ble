@@ -76,15 +76,7 @@
     },
     "light": {
       "led": {
-        "name": "LED",
-        "state_attributes": {
-          "effect": {
-            "state": {
-              "Standard": "Standard",
-              "Smart charging": "Smart charging"
-            }
-          }
-        }
+        "name": "LED"
       }
     },
     "number": {
@@ -130,6 +122,9 @@
       },
       "authorization_required": {
         "name": "Require authorisation"
+      },
+      "smart_charging": {
+        "name": "Smart charging"
       }
     },
     "sensor": {

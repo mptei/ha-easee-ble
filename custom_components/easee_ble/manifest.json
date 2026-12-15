@@ -34,5 +34,5 @@
   "requirements": [
     "git+https://github.com/mptei/easee-ble@cursor/smart-charging-command#easee-ble==1.0.1.dev1"
   ],
-  "version": "1.2.0-smartfx2"
+  "version": "1.2.0-smartsw1"
 }
